@@ -12,7 +12,7 @@ jobs:
       - name: Checkout code
         uses: actions/checkout@v4
 
-      - name: Patch repositories and create compatibility stubs
+      - name: Patch repositories, stubs, and Kotlin compile errors
         run: |
           python3 - <<'EOF'
           import re
@@ -42,7 +42,6 @@ jobs:
               """@file:Suppress("unused", "UNUSED_PARAMETER", "FunctionName", "PropertyName")
           package tv.danmaku.ijk.media.player
 
-          import android.content.Context
           import android.view.Surface
           import android.view.SurfaceHolder
 
@@ -116,18 +115,50 @@ jobs:
               encoding="utf-8",
           )
 
-          lib_kt = Path("app/src/main/java/com/wangyiheng/vcamsx/utils/Lib.kt")
-          if lib_kt.exists():
-              txt = lib_kt.read_text(encoding="utf-8", errors="ignore")
-              lib_kt.write_text(txt.replace("?", "?"), encoding="utf-8")
+          def fix_file(rel_path: str, fn):
+              p = Path(rel_path)
+              if p.exists():
+                  old = p.read_text(encoding="utf-8", errors="ignore")
+                  new = fn(old)
+                  if new != old:
+                      p.write_text(new, encoding="utf-8")
+                      print("Fixed:", rel_path)
 
-          vp_kt = Path("app/src/main/java/com/wangyiheng/vcamsx/utils/VideoProvider.kt")
-          if vp_kt.exists():
-              txt = vp_kt.read_text(encoding="utf-8", errors="ignore")
-              lines = txt.splitlines()
-              if len(lines) >= 55 and "Context" in lines[54]:
-                  lines[54] = lines[54].replace("Context.", "Context?.")
-                  vp_kt.write_text("\n".join(lines) + "\n", encoding="utf-8")
+          fix_file(
+              "app/src/main/java/com/wangyiheng/vcamsx/MainHook.kt",
+              lambda s: s.replace("Surface)", "Surface?)")
+          )
+
+          fix_file(
+              "app/src/main/java/com/wangyiheng/vcamsx/utils/HLog.kt",
+              lambda s: "\n".join(
+                  line for line in s.splitlines()
+                  if "view" not in line and "dateFormat" not in line
+              ) + ("\n" if s.endswith("\n") else "")
+          )
+
+          fix_file(
+              "app/src/main/java/com/wangyiheng/vcamsx/utils/Lib.kt",
+              lambda s: re.sub(r"(\w+)\.([a-zA-Z_]\w*\()", r"\1?.\2", s)
+          )
+
+          fix_file(
+              "app/src/main/java/com/wangyiheng/vcamsx/utils/VideoProvider.kt",
+              lambda s: s.replace("Context.", "Context?.")
+          )
+
+          for target_rel in [
+              "app/src/main/java/com/wangyiheng/vcamsx/modules/home/controllers/HomeController.kt",
+              "app/src/main/java/com/wangyiheng/vcamsx/utils/VideoPlayer.kt",
+          ]:
+              fix_file(
+                  target_rel,
+                  lambda s: re.sub(
+                      r"\{\s*([a-zA-Z_]\w*)\s*,\s*([a-zA-Z_]\w*)\s*,\s*([a-zA-Z_]\w*)\s*->",
+                      r"{ \1: Any?, \2: Any?, \3: Any? ->",
+                      s,
+                  )
+              )
           EOF
 
       - name: Set up JDK 17
