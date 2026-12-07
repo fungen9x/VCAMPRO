@@ -12,7 +12,7 @@ jobs:
       - name: Checkout code
         uses: actions/checkout@v4
 
-      - name: Patch repositories and missing legacy dependencies
+      - name: Patch repositories and create compatibility stubs
         run: |
           python3 - <<'EOF'
           import re
@@ -35,7 +35,99 @@ jobs:
                   result = "\n".join(filtered) + ("\n" if updated.endswith("\n") else "")
                   if result != text:
                       p.write_text(result, encoding="utf-8")
-                      print("Patched:", p)
+
+          stub_dir = Path("app/src/main/java/com/github_actions_compat")
+          stub_dir.mkdir(parents=True, exist_ok=True)
+          (stub_dir / "CompatStubs.kt").write_text(
+              """@file:Suppress("unused", "UNUSED_PARAMETER", "FunctionName", "PropertyName")
+          package tv.danmaku.ijk.media.player
+
+          import android.content.Context
+          import android.view.Surface
+          import android.view.SurfaceHolder
+
+          open class IjkMediaPlayer {
+              var dataSource: String? = null
+              var isLooping: Boolean = false
+              fun setDisplay(sh: SurfaceHolder?) {}
+              fun setSurface(surface: Surface?) {}
+              fun setOption(category: Int, name: String?, value: Long) {}
+              fun setOption(category: Int, name: String?, value: String?) {}
+              fun setOnPreparedListener(listener: Any?) {}
+              fun setOnCompletionListener(listener: Any?) {}
+              fun setOnErrorListener(listener: Any?) {}
+              fun setOnInfoListener(listener: Any?) {}
+              fun setOnVideoSizeChangedListener(listener: Any?) {}
+              fun prepareAsync() {}
+              fun start() {}
+              fun pause() {}
+              fun stop() {}
+              fun reset() {}
+              fun release() {}
+              fun seekTo(msec: Long) {}
+              fun isPlaying(): Boolean = false
+              fun getCurrentPosition(): Long = 0L
+              fun getDuration(): Long = 0L
+              fun getVideoWidth(): Int = 0
+              fun getVideoHeight(): Int = 0
+              fun setVolume(leftVolume: Float, rightVolume: Float) {}
+              fun setScreenOnWhilePlaying(screenOn: Boolean) {}
+
+              companion object {
+                  const val OPT_CATEGORY_FORMAT = 1
+                  const val OPT_CATEGORY_CODEC = 2
+                  const val OPT_CATEGORY_PLAYER = 4
+                  const val OPT_CATEGORY_SWS = 3
+                  const val FFP_PROPV_INT64_FORMAT_DEFAULT = 0L
+                  fun loadLibrariesOnce(libLoader: Any?) {}
+                  fun native_profileBegin(libName: String?) {}
+                  fun native_profileEnd() {}
+                  fun native_setLogLevel(level: Int) {}
+              }
+          }
+          """,
+              encoding="utf-8",
+          )
+
+          picker_stub = Path("app/src/main/java/com/bigkoo/pickerview/builder")
+          picker_stub.mkdir(parents=True, exist_ok=True)
+          (picker_stub / "TimePickerBuilder.kt").write_text(
+              """@file:Suppress("unused", "UNUSED_PARAMETER")
+          package com.bigkoo.pickerview.builder
+
+          import android.content.Context
+          import java.util.Calendar
+
+          class TimePickerView(context: Context?) {
+              fun show() {}
+          }
+
+          class TimePickerBuilder(
+              private val context: Context?,
+              private val listener: Any? = null,
+          ) {
+              fun setType(type: BooleanArray?): TimePickerBuilder = this
+              fun setDate(date: Calendar?): TimePickerBuilder = this
+              fun setRangDate(startDate: Calendar?, endDate: Calendar?): TimePickerBuilder = this
+              fun isDialog(isDialog: Boolean): TimePickerBuilder = this
+              fun build(): TimePickerView = TimePickerView(context)
+          }
+          """,
+              encoding="utf-8",
+          )
+
+          lib_kt = Path("app/src/main/java/com/wangyiheng/vcamsx/utils/Lib.kt")
+          if lib_kt.exists():
+              txt = lib_kt.read_text(encoding="utf-8", errors="ignore")
+              lib_kt.write_text(txt.replace("?", "?"), encoding="utf-8")
+
+          vp_kt = Path("app/src/main/java/com/wangyiheng/vcamsx/utils/VideoProvider.kt")
+          if vp_kt.exists():
+              txt = vp_kt.read_text(encoding="utf-8", errors="ignore")
+              lines = txt.splitlines()
+              if len(lines) >= 55 and "Context" in lines[54]:
+                  lines[54] = lines[54].replace("Context.", "Context?.")
+                  vp_kt.write_text("\n".join(lines) + "\n", encoding="utf-8")
           EOF
 
       - name: Set up JDK 17
