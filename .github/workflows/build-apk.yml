@@ -12,18 +12,30 @@ jobs:
       - name: Checkout code
         uses: actions/checkout@v4
 
-      - name: Fix private GitHub Packages repo URL
+      - name: Patch repositories and missing legacy dependencies
         run: |
           python3 - <<'EOF'
+          import re
           from pathlib import Path
-          target = "https://maven.pkg.github.com/GCX-HCI/tray"
-          replacement = "https://jitpack.io"
+
           for p in Path(".").rglob("*"):
               if p.is_file() and p.suffix in {".kts", ".gradle", ".properties"}:
                   text = p.read_text(encoding="utf-8", errors="ignore")
-                  if target in text:
-                      p.write_text(text.replace(target, replacement), encoding="utf-8")
-                      print("Updated:", p)
+                  updated = re.sub(
+                      r"https?://(maven\.pkg\.github\.com/[^\s\"')]+|jcenter\.bintray\.com[^\s\"')]*)",
+                      "https://jitpack.io",
+                      text,
+                  )
+                  lines = updated.splitlines()
+                  filtered = [
+                      line for line in lines
+                      if "Android-PickerView:4.1.9" not in line
+                      and "tv.danmaku.ijk.media:ijkplayer-" not in line
+                  ]
+                  result = "\n".join(filtered) + ("\n" if updated.endswith("\n") else "")
+                  if result != text:
+                      p.write_text(result, encoding="utf-8")
+                      print("Patched:", p)
           EOF
 
       - name: Set up JDK 17
