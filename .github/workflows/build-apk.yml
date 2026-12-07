@@ -12,8 +12,22 @@ jobs:
       - name: Checkout code
         uses: actions/checkout@v4
 
+      - name: Fix private GitHub Packages repo URL
+        run: |
+          python3 - <<'EOF'
+          from pathlib import Path
+          target = "https://maven.pkg.github.com/GCX-HCI/tray"
+          replacement = "https://jitpack.io"
+          for p in Path(".").rglob("*"):
+              if p.is_file() and p.suffix in {".kts", ".gradle", ".properties"}:
+                  text = p.read_text(encoding="utf-8", errors="ignore")
+                  if target in text:
+                      p.write_text(text.replace(target, replacement), encoding="utf-8")
+                      print("Updated:", p)
+          EOF
+
       - name: Set up JDK 17
-        uses: actions/setup-java@v4
+        uses: actions/setup-java@v5
         with:
           distribution: "temurin"
           java-version: "17"
